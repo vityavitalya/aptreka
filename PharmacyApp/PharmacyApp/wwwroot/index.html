@@ -1,0 +1,232 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ФармУчет — Аптека: учет лекарств</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <h1>ФармУчет — Аптека: учет лекарств</h1>
+      <span>ASP.NET Core Web API + Entity Framework Core + SQLite</span>
+    </div>
+    <div class="topbar-links">
+      <a href="/swagger" target="_blank">Открыть Swagger API</a>
+    </div>
+  </header>
+
+  <main class="container">
+    <nav class="tabs">
+      <button class="tab-btn active" data-tab="dashboard">Сводка и контроль сроков</button>
+      <button class="tab-btn" data-tab="medicines">Справочник препаратов</button>
+      <button class="tab-btn" data-tab="batches">Журнал партий</button>
+      <button class="tab-btn" data-tab="reports">Отчеты и ведомости</button>
+    </nav>
+
+    <!-- Вкладка 1: Сводка и сроки -->
+    <section id="tab-dashboard" class="tab-content">
+      <div class="kpi-grid" id="kpi-cards"></div>
+
+      <div class="panel">
+        <div class="toolbar">
+          <input type="text" id="dash-search" placeholder="Поиск по препарату, производителю или номеру серии..." />
+          <select id="dash-status">
+            <option value="all">Все статусы сроков</option>
+            <option value="expired">Просрочено</option>
+            <option value="expiring">Истекает скоро (≤ 30 дн.)</option>
+            <option value="ok">В норме</option>
+          </select>
+          <button class="btn btn-primary" onclick="openArrivalModal()">+ Оформить приход партии</button>
+        </div>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Препарат</th>
+                <th>Серия</th>
+                <th>Остаток</th>
+                <th>Цена</th>
+                <th>Годен до</th>
+                <th>Статус</th>
+                <th>Действия</th>
+              </tr>
+            </thead>
+            <tbody id="dash-batches-body"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- Вкладка 2: Справочник препаратов -->
+    <section id="tab-medicines" class="tab-content hidden">
+      <div class="panel">
+        <div class="toolbar">
+          <input type="text" id="med-search" placeholder="Поиск по наименованию или производителю..." />
+          <button class="btn btn-primary" onclick="openMedicineModal()">+ Добавить препарат</button>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>ID</th>
+                <th>Наименование</th>
+                <th>Форма и дозировка</th>
+                <th>Производитель</th>
+                <th>Цена (руб.)</th>
+                <th>Всего на складе</th>
+                <th>Действия</th>
+              </tr>
+            </thead>
+            <tbody id="medicines-body"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- Вкладка 3: Журнал партий -->
+    <section id="tab-batches" class="tab-content hidden">
+      <div class="panel">
+        <div class="toolbar">
+          <h3 style="flex:1;">Реестр приходных партий лекарственных средств</h3>
+          <button class="btn btn-primary" onclick="openArrivalModal()">+ Новая партия</button>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Серия</th>
+                <th>Препарат</th>
+                <th>Дата прихода</th>
+                <th>Годен до</th>
+                <th>Остаток (уп.)</th>
+                <th>Сумма (руб.)</th>
+                <th>Статус</th>
+              </tr>
+            </thead>
+            <tbody id="all-batches-body"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- Вкладка 4: Отчеты -->
+    <section id="tab-reports" class="tab-content hidden">
+      <div class="panel">
+        <div class="toolbar no-print">
+          <h3 style="flex:1;">Товарная ведомость остатков и списания</h3>
+          <button class="btn" onclick="window.print()">Печать ведомости</button>
+          <a class="btn btn-primary" href="/api/reports/export-csv" style="text-decoration:none;">Скачать отчет (CSV / Excel)</a>
+        </div>
+        <div id="report-summary-text" style="margin-bottom:14px; font-size:14px;"></div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Наименование</th>
+                <th>Серия</th>
+                <th>Остаток</th>
+                <th>Цена</th>
+                <th>Стоимость</th>
+                <th>Срок годности</th>
+                <th>Статус</th>
+              </tr>
+            </thead>
+            <tbody id="report-body"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Модальное окно: Препарат -->
+  <div id="modal-medicine" class="modal-backdrop hidden">
+    <div class="modal">
+      <h3 id="med-modal-title">Новый препарат</h3>
+      <input type="hidden" id="med-id" />
+      <div class="form-group">
+        <label>Наименование препарата *</label>
+        <input type="text" id="med-name" placeholder="Например: Ибупрофен" />
+      </div>
+      <div class="form-group">
+        <label>Лекарственная форма *</label>
+        <select id="med-form">
+          <option>Таблетки</option>
+          <option>Капсулы</option>
+          <option>Раствор</option>
+          <option>Мазь</option>
+          <option>Сироп</option>
+          <option>Спрей</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label>Дозировка и фасовка</label>
+        <input type="text" id="med-dosage" placeholder="Например: 400 мг №20" />
+      </div>
+      <div class="form-group">
+        <label>Производитель</label>
+        <input type="text" id="med-manufacturer" placeholder="Например: Фармстандарт" />
+      </div>
+      <div class="form-group">
+        <label>Розничная цена (руб.) *</label>
+        <input type="number" step="0.01" min="0.01" id="med-price" placeholder="150.00" />
+      </div>
+      <div id="med-error" class="error-msg"></div>
+      <div class="modal-actions">
+        <button class="btn" onclick="closeModal('modal-medicine')">Отмена</button>
+        <button class="btn btn-primary" onclick="saveMedicine()">Сохранить</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Модальное окно: Приход партии -->
+  <div id="modal-arrival" class="modal-backdrop hidden">
+    <div class="modal">
+      <h3>Оформление прихода новой партии</h3>
+      <div class="form-group">
+        <label>Препарат из справочника *</label>
+        <select id="arr-medicine"></select>
+      </div>
+      <div class="form-group">
+        <label>Номер серии / партии *</label>
+        <input type="text" id="arr-number" placeholder="Например: B-508" />
+      </div>
+      <div class="form-group">
+        <label>Количество упаковок *</label>
+        <input type="number" min="1" id="arr-qty" value="20" />
+      </div>
+      <div class="form-group">
+        <label>Срок годности (Годен до) *</label>
+        <input type="date" id="arr-expiry" />
+      </div>
+      <div id="arr-error" class="error-msg"></div>
+      <div class="modal-actions">
+        <button class="btn" onclick="closeModal('modal-arrival')">Отмена</button>
+        <button class="btn btn-primary" onclick="saveArrival()">Оприходовать</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Модальное окно: Отпуск (продажа) -->
+  <div id="modal-sell" class="modal-backdrop hidden">
+    <div class="modal">
+      <h3>Отпуск препарата покупателю</h3>
+      <input type="hidden" id="sell-batch-id" />
+      <p id="sell-info" style="font-size:14px; margin-bottom:12px;"></p>
+      <div class="form-group">
+        <label>Количество упаковок к отпуску *</label>
+        <input type="number" min="1" id="sell-qty" value="1" />
+      </div>
+      <div id="sell-error" class="error-msg"></div>
+      <div class="modal-actions">
+        <button class="btn" onclick="closeModal('modal-sell')">Отмена</button>
+        <button class="btn btn-primary" onclick="confirmSell()">Подтвердить отпуск</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>
